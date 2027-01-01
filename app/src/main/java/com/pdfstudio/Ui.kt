@@ -79,7 +79,7 @@ object Ic {
 val Tool.art: ImageVector get() = when (this) {
     Tool.OCR -> Ic.text; Tool.MERGE -> Ic.merge; Tool.EXTRACT -> Ic.cut; Tool.DELETE -> Ic.trash
     Tool.ROTATE -> Ic.rotate; Tool.IMG2PDF -> Ic.image; Tool.PDF2IMG -> Ic.doc
-    Tool.LOCK -> Ic.lock; Tool.UNLOCK -> Ic.unlock; Tool.MARK -> Ic.drop; Tool.TEXT -> Ic.doc
+    Tool.LOCK -> Ic.lock; Tool.UNLOCK -> Ic.unlock; Tool.MARK -> Ic.drop
 }
 
 @Composable

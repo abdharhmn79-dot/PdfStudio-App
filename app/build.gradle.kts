@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.pdfstudio"
     compileSdk = 35
-    defaultConfig { applicationId = "com.pdfstudio"; minSdk = 29; targetSdk = 35; versionCode = 11; versionName = "3.1" }
+    defaultConfig { applicationId = "com.pdfstudio"; minSdk = 29; targetSdk = 35; versionCode = 13; versionName = "3.3" }
     signingConfigs {
         getByName("debug") {
             val keystore = System.getenv("KEYSTORE_FILE")

@@ -120,6 +120,30 @@ fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -
         }
     }
 
+    var cropping by remember { mutableStateOf<Uri?>(null) }
+    val imagePicker = rememberLauncherForActivityResult(OpenDocument()) { cropping = it }
+    cropping?.let { source ->
+        androidx.compose.ui.window.Dialog({ cropping = null },
+            androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            QuadCrop(source, { cropping = null }) { result ->
+                cropping = null
+                scope.launch {
+                    busy = true
+                    val message = withContext(Dispatchers.IO) {
+                        runCatching {
+                            ctx.contentResolver.openInputStream(result)!!.use { input ->
+                                PdfOps.save(ctx, "crop_${System.currentTimeMillis()}.jpg", "image/jpeg") { input.copyTo(it) }
+                            }
+                            PdfOps.run(ctx, Tool.IMG2PDF, listOf(result), "")
+                            "حُفظت الصورة وملف PDF في Download/PdfStudio"
+                        }.getOrElse { "تعذّر الحفظ: ${it.message}" }
+                    }
+                    busy = false
+                    snack.showSnackbar(message)
+                }
+            }
+        }
+    }
     val editPicker = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) edit(u) }
 
     fun pick(t: Tool) {
@@ -147,6 +171,7 @@ fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -
             item { Tile(Ic.scan, Jade, "الماسح الضوئي", scan) }
             item { Tile(Ic.edit, Violet, "محرر PDF") { editPicker.launch(PDF) } }
             item { Tile(Ic.id, Coral, "صور المعاملات", photo) }
+            item { Tile(Ic.cut, Jade, "قص صورة مستند") { imagePicker.launch(arrayOf("image/*")) } }
             section("الصفحات", Violet, listOf(Tool.MERGE, Tool.EXTRACT, Tool.DELETE, Tool.ROTATE))
             section("التحويل", Coral, listOf(Tool.IMG2PDF, Tool.PDF2IMG, Tool.OCR))
             section("الحماية", Amber, listOf(Tool.LOCK, Tool.UNLOCK, Tool.MARK))

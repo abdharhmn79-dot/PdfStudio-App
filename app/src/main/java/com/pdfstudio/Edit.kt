@@ -16,6 +16,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
 import com.tom_roush.pdfbox.pdmodel.*
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
@@ -23,14 +24,14 @@ import kotlinx.coroutines.*
 import java.util.Collections
 
 data class Edit(val src: Int, val rot: Int = 0, val filter: Filter = Filter.ORIGINAL,
-    val l: Float = 0f, val t: Float = 0f, val r: Float = 0f, val b: Float = 0f, val strength: Float = 1f)
+    val quad: PageShape? = null, val strength: Float = 1f)
+
+private fun turned(source: Bitmap, degrees: Int): Bitmap =
+    Bitmap.createBitmap(source, 0, 0, source.width, source.height, Matrix().apply { postRotate(degrees.toFloat()) }, true)
 
 private fun transform(source: Bitmap, e: Edit): Bitmap {
-    val m = Matrix().apply { postRotate(e.rot.toFloat()) }
-    val x = Bitmap.createBitmap(source, 0, 0, source.width, source.height, m, true)
-    val cut = Bitmap.createBitmap(x, (x.width * e.l).toInt(), (x.height * e.t).toInt(),
-        (x.width * (1 - e.l - e.r)).toInt().coerceAtLeast(1), (x.height * (1 - e.t - e.b)).toInt().coerceAtLeast(1))
-    return applyFilter(cut, e.filter, e.strength)
+    val x = turned(source, e.rot)
+    return applyFilter(e.quad?.let { warp(x, it) } ?: x, e.filter, e.strength)
 }
 
 private fun saveEdits(c: Context, uri: Uri, edits: List<Edit>): Uri {
@@ -42,17 +43,15 @@ private fun saveEdits(c: Context, uri: Uri, edits: List<Edit>): Uri {
             val result = edits.map { e ->
                 val p = originals[e.src]
                 val k = ((p.rotation + e.rot) % 360 + 360) % 360 / 90
-                val box = p.cropBox
-                val shown = floatArrayOf(e.l, e.t, e.r, e.b)
-                val u = FloatArray(4) { shown[(it + k) % 4] }
-                val crop = PDRectangle(box.lowerLeftX + u[0] * box.width, box.lowerLeftY + u[3] * box.height,
-                    box.width * (1 - u[0] - u[2]), box.height * (1 - u[1] - u[3]))
-                if (e.filter == Filter.ORIGINAL) p.apply { cropBox = crop; rotation = k * 90 }
+                if (e.filter == Filter.ORIGINAL && e.quad == null) p.apply { rotation = k * 90 }
                 else {
-                    val image = transform(render.render(e.src, 2000)!!, e)
-                    val page = PDPage(if (k % 2 == 1) PDRectangle(crop.height, crop.width) else PDRectangle(crop.width, crop.height))
+                    val source = render.render(e.src, 2200)!!
+                    val image = transform(source, e)
+                    val box = p.cropBox
+                    val ratio = (if (k % 2 == 1) box.height else box.width) / (if (e.rot % 180 == 0) source.width else source.height)
+                    val page = PDPage(PDRectangle(image.width * ratio, image.height * ratio))
                     PDPageContentStream(doc, page).use {
-                        it.drawImage(JPEGFactory.createFromImage(doc, image, 0.88f), 0f, 0f, page.mediaBox.width, page.mediaBox.height)
+                        it.drawImage(JPEGFactory.createFromImage(doc, image, 0.9f), 0f, 0f, page.mediaBox.width, page.mediaBox.height)
                     }
                     page
                 }
@@ -82,6 +81,16 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
         if (to in edits.indices) { edits = edits.toMutableList().also { Collections.swap(it, index, to) }; index = to }
     }
 
+    if (cropping && doc != null && e != null) {
+        val page by produceState<Bitmap?>(null, e.src, e.rot) {
+            value = withContext(Dispatchers.Default) { doc.render(e.src, 1600)?.let { turned(it, e.rot) } }
+        }
+        val shown = page
+        if (shown == null) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        else QuadEditor(shown, e.quad, { cropping = false }) { change(e.copy(quad = it)); cropping = false }
+        return
+    }
+
     Scaffold(topBar = {
         TopAppBar(title = { Text("تعديل ${index + 1}/${edits.size}") },
             navigationIcon = { TextButton(close) { Text("رجوع") } },
@@ -98,22 +107,15 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
     }) { pad ->
         if (doc == null || e == null) Text("تعذّر فتح الملف (قد يكون محمياً)", Modifier.padding(pad).padding(24.dp))
         else Column(Modifier.fillMaxSize().padding(pad).padding(12.dp)) {
-            val key = if (cropping) e.copy(l = 0f, t = 0f, r = 0f, b = 0f) else e
-            val preview by produceState<Bitmap?>(null, key) {
-                value = withContext(Dispatchers.Default) { runCatching { transform(doc.render(key.src, 900)!!, key) }.getOrNull() }
+            val preview by produceState<Bitmap?>(null, e) {
+                value = withContext(Dispatchers.Default) { runCatching { transform(doc.render(e.src, 1100)!!, e) }.getOrNull() }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                val shown = preview
-                if (shown == null) CircularProgressIndicator()
-                else if (cropping) CropBox(shown, e) { change(it) }
-                else Image(shown.asImageBitmap(), null, Modifier.fillMaxSize())
+                preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } ?: CircularProgressIndicator()
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (cropping) Button({
-                preview?.let { val c = autoCrop(it); change(e.copy(l = c[0], t = c[1], r = c[2], b = c[3])) }
-            }) { Text("قص تلقائي") }
             PageStrip(doc, edits, index) { index = it }
-            if (!cropping) {
+            run {
                 val small by produceState<Bitmap?>(null, e.src, e.rot) {
                     value = withContext(Dispatchers.Default) { runCatching { transform(doc.render(e.src, 240)!!, Edit(e.src, e.rot)) }.getOrNull() }
                 }
@@ -121,8 +123,17 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
                 if (e.filter != Filter.ORIGINAL) Strength(e.strength) { change(e.copy(strength = it)) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
-                Tile(Ic.cut, Jade, if (cropping) "تم" else "قص") { cropping = !cropping }
-                Tile(Ic.rotate, Violet, "تدوير") { change(e.copy(rot = (e.rot + 90) % 360, l = 0f, t = 0f, r = 0f, b = 0f)) }
+                Tile(Ic.cut, Jade, "قص") { cropping = true }
+                Tile(Ic.scan, Jade, "تلقائي للكل") {
+                    scope.launch {
+                        busy = true
+                        edits = withContext(Dispatchers.Default) {
+                            edits.map { page -> page.copy(quad = doc.render(page.src, 700)?.let { detectPage(turned(it, page.rot))?.let { corners -> PageShape(corners) } }) }
+                        }
+                        busy = false
+                    }
+                }
+                Tile(Ic.rotate, Violet, "تدوير") { change(e.copy(rot = (e.rot + 90) % 360, quad = null)) }
                 Tile(Ic.all, Amber, "على الكل") { edits = edits.map { e.copy(src = it.src, rot = it.rot) } }
                 Tile(Ic.back, Violet, "تقديم") { move(-1) }
                 Tile(Ic.next, Violet, "تأخير") { move(1) }
