@@ -70,7 +70,7 @@ fun PageStrip(doc: PdfDoc, edits: List<Edit>, index: Int, select: (Int) -> Unit)
             Box(Modifier.size(52.dp, 70.dp).clickable { select(i) }
                 .border(if (i == index) 3.dp else 1.dp, MaterialTheme.colorScheme.primary)) {
                 thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().padding(3.dp)) }
-                Text("${i + 1}", Modifier.align(Alignment.BottomCenter), color = androidx.compose.ui.graphics.Color.Red)
+                Text("${i + 1}", Modifier.align(Alignment.BottomCenter), color = MaterialTheme.colorScheme.primary)
             }
         }
     }

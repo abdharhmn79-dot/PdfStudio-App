@@ -224,11 +224,12 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
                 Text("حرّك بإصبع وكبّر بإصبعين ليطابق الرأس الإطار")
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                Button({ picker.launch("image/*") }, enabled = !busy) { Text("🖼️ اختر صورة شخصية") }
+                Button({ picker.launch("image/*") }, enabled = !busy) { Text("اختر صورة شخصية") }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (photo == null) EmptyState(Modifier.fillMaxWidth(), Ic.id, "صورة رسمية بثوانٍ", "قص تلقائي للوجه، خلفية نقية، وورقة طباعة جاهزة")
                 Chips(PhotoSize.entries, size, { it.title + " سم" }) { size = it }
                 if (photo != null && p != null) {
-                    TextButton({ framing = p.auto }) { Text("🎯 ضبط تلقائي للوجه") }
+                    TextButton({ framing = p.auto }) { Text("ضبط تلقائي للوجه") }
                     Text("الخلفية"); Chips(Back.entries, back, { it.title }) { back = it }
                     Text("الإضاءة"); Slider(light, { light = it }, valueRange = -40f..40f)
                     Text("التباين"); Slider(contrast, { contrast = it }, valueRange = 0.8f..1.3f)

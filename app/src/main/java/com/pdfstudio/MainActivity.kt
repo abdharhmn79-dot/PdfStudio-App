@@ -48,9 +48,7 @@ class MainActivity : ComponentActivity() {
         PDFBoxResourceLoader.init(applicationContext)
         incoming = intent?.data
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF5FD9C0))
-                else lightColorScheme(primary = Color(0xFF0E9F85), background = Color(0xFFF4F8F7))
-            MaterialTheme(colors) {
+            AppTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     val uri = incoming
                     var scanning by remember { mutableStateOf(false) }
@@ -124,58 +122,34 @@ fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -
 
     val editPicker = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) edit(u) }
 
+    fun pick(t: Tool) {
+        if (busy) return
+        tool = t
+        val mime = when (t) {
+            Tool.IMG2PDF -> arrayOf("image/*")
+            Tool.OCR -> arrayOf("application/pdf", "image/*")
+            else -> PDF
+        }
+        if (t.multi) many.launch(mime) else one.launch(mime)
+    }
     Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), snackbarHost = { SnackbarHost(snack) }) { pad ->
-        LazyVerticalGrid(
-            GridCells.Fixed(2), Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Color(0xFF0E9F85), Color(0xFF1565C0))), MaterialTheme.shapes.extraLarge)
-                        .padding(24.dp)
-                ) {
-                    Text("PDF Studio", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
-                    Text("المسح الضوئي وكل أدوات PDF في مكان واحد", color = Color.White)
-                    Spacer(Modifier.height(16.dp))
-                    Button({ viewer.launch(PDF) }, colors = ButtonDefaults.buttonColors(Color.White, Color(0xFF0E9F85))) {
-                        Text("📂  افتح ملف PDF")
-                    }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = Color.White)
-                }
+        LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            fun header(name: String) = item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(name, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Button(scan, Modifier.fillMaxWidth().height(64.dp), enabled = !busy) {
-                    Text("📷  الماسح الضوئي", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                }
+            fun section(name: String, color: Color, tools: List<Tool>) {
+                header(name)
+                items(tools) { t -> Tile(t.art, color, t.title) { pick(t) } }
             }
-            item { FilledTonalButton({ editPicker.launch(PDF) }, Modifier.fillMaxWidth().height(64.dp)) { Text("✏️ محرر PDF") } }
-            item { FilledTonalButton(photo, Modifier.fillMaxWidth().height(64.dp)) { Text("🪪 صور المعاملات") } }
-            items(Tool.entries) { t ->
-                ElevatedCard(onClick = {
-                    tool = t
-                    val mime = when (t) {
-                        Tool.IMG2PDF -> arrayOf("image/*")
-                        Tool.OCR -> arrayOf("application/pdf", "image/*")
-                        else -> PDF
-                    }
-                    if (t.multi) many.launch(mime) else one.launch(mime)
-                }, enabled = !busy) {
-                    Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(t.icon, fontSize = 34.sp)
-                        Text(t.title, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            if (recent.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    Text("آخر الملفات", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    recent.forEach { s ->
-                        val u = Uri.parse(s)
-                        TextButton({ open(u) }) { Text("📄 " + fileName(ctx, u), maxLines = 1) }
-                    }
-                }
-            }
+            if (busy) item(span = { GridItemSpan(maxLineSpan) }) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            header("الاستوديو")
+            item { Tile(Ic.scan, Jade, "الماسح الضوئي", scan) }
+            item { Tile(Ic.edit, Violet, "محرر PDF") { editPicker.launch(PDF) } }
+            item { Tile(Ic.id, Coral, "صور المعاملات", photo) }
+            section("الصفحات", Violet, listOf(Tool.MERGE, Tool.EXTRACT, Tool.DELETE, Tool.ROTATE))
+            section("التحويل", Coral, listOf(Tool.IMG2PDF, Tool.PDF2IMG, Tool.OCR))
+            section("الحماية", Amber, listOf(Tool.LOCK, Tool.UNLOCK, Tool.MARK))
         }
     }
 
@@ -214,15 +188,15 @@ fun Viewer(uri: Uri, edit: () -> Unit, close: () -> Unit) {
             navigationIcon = { TextButton(close) { Text("رجوع") } },
             title = { if (doc != null) Text("${list.firstVisibleItemIndex + 1} / ${doc.count}") },
             actions = {
-                TextButton(edit) { Text("✏️ تعديل") }
-                TextButton({ zoom = if (zoom >= 2f) 1f else zoom + 0.5f }) { Text("🔍${zoom}x") }
-                TextButton({ night = !night }) { Text(if (night) "☀️" else "🌙") }
+                IconButton(edit) { Icon(Ic.edit, "تعديل") }
+                TextButton({ zoom = if (zoom >= 2f) 1f else zoom + 0.5f }) { Text("${zoom}x") }
+                IconButton({ night = !night }) { Icon(Ic.moon, "ليلي") }
                 TextButton({
                     val send = Intent(Intent.ACTION_SEND).setType("application/pdf")
                         .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     send.clipData = ClipData.newRawUri("", uri)
                     runCatching { ctx.startActivity(Intent.createChooser(send, "مشاركة")) }
-                }) { Text("📤") }
+                }) { Icon(Ic.share, "مشاركة") }
             })
     }) { pad ->
         if (doc == null) Box(Modifier.fillMaxSize().padding(pad), Alignment.Center) {

@@ -111,19 +111,19 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (cropping) Button({
                 preview?.let { val c = autoCrop(it); change(e.copy(l = c[0], t = c[1], r = c[2], b = c[3])) }
-            }) { Text("🎯 قص تلقائي") }
+            }) { Text("قص تلقائي") }
             PageStrip(doc, edits, index) { index = it }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Filter.entries) { f -> FilterChip(e.filter == f, { change(e.copy(filter = f)) }, { Text(f.title) }) }
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                TextButton({ cropping = !cropping }) { Text(if (cropping) "✅ تم القص" else "✂️ قص") }
-                TextButton({ change(e.copy(rot = (e.rot + 90) % 360, l = 0f, t = 0f, r = 0f, b = 0f)) }) { Text("🔄 تدوير") }
-                TextButton({ edits = edits.map { e.copy(src = it.src, rot = it.rot) } }) { Text("تطبيق على الكل") }
-                TextButton({ move(-1) }) { Text("تقديم الصفحة") }
-                TextButton({ move(1) }) { Text("تأخير الصفحة") }
-                TextButton({ if (edits.size > 1) { edits = edits - e; index = minOf(index, edits.lastIndex) } }) { Text("🗑️ حذف") }
-                TextButton({ change(Edit(e.src)) }) { Text("إلغاء التعديل") }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                Tile(Ic.cut, Jade, if (cropping) "تم" else "قص") { cropping = !cropping }
+                Tile(Ic.rotate, Violet, "تدوير") { change(e.copy(rot = (e.rot + 90) % 360, l = 0f, t = 0f, r = 0f, b = 0f)) }
+                Tile(Ic.all, Amber, "على الكل") { edits = edits.map { e.copy(src = it.src, rot = it.rot) } }
+                Tile(Ic.back, Violet, "تقديم") { move(-1) }
+                Tile(Ic.next, Violet, "تأخير") { move(1) }
+                Tile(Ic.trash, Coral, "حذف") { if (edits.size > 1) { edits = edits - e; index = minOf(index, edits.lastIndex) } }
+                Tile(Ic.undo, Jade, "تراجع") { change(Edit(e.src)) }
             }
         }
     }

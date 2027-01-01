@@ -11,6 +11,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -39,22 +40,34 @@ private fun library(c: Context): List<Item> = runCatching {
     }
 }.getOrDefault(emptyList())
 
+private fun friendly(n: String): String {
+    val names = mapOf("scan" to "مستند ممسوح", "img2pdf" to "صور إلى PDF", "merge" to "ملفات مدمجة", "edited" to "مستند معدّل",
+        "photos" to "صور معاملات", "extract" to "صفحات مستخرجة", "delete" to "مستند منقّح", "rotate" to "مستند مُدوّر",
+        "lock" to "مستند محمي", "unlock" to "مستند مفتوح القفل", "mark" to "مستند بعلامة مائية")
+    val auto = Regex("[a-z0-9]+_[0-9_]+\\.pdf").matches(n)
+    return (if (auto) names[n.substringBefore('_')] else null) ?: n.removeSuffix(".pdf")
+}
+
 @Composable
 fun Shell(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     BackHandler(tab == 1) { tab = 0 }
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Default.Home, null) }, label = { Text("مستنداتي") })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Default.Build, null) }, label = { Text("الأدوات") })
+    Scaffold(bottomBar = {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 16.dp) {
+            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                @Composable fun nav(i: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, name: String) {
+                    val c = if (tab == i) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                    TextButton({ tab = i }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(icon, null, tint = c); Text(name, color = c) }
+                    }
+                }
+                nav(0, Ic.folder, "مستنداتي")
+                FloatingActionButton(scan, Modifier.size(68.dp), shape = androidx.compose.foundation.shape.CircleShape,
+                    containerColor = MaterialTheme.colorScheme.primary) { Icon(Ic.scan, "مسح", Modifier.size(32.dp)) }
+                nav(1, Ic.grid, "الأدوات")
             }
-        },
-        floatingActionButton = {
-            if (tab == 0) ExtendedFloatingActionButton(scan, containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary) { Text("📷  مسح جديد", fontWeight = FontWeight.Bold) }
         }
-    ) { pad ->
+    }) { pad ->
         Box(Modifier.padding(pad)) {
             if (tab == 0) Library(edit, photo, open, { tab = 1 }, scan) else Home(scan, edit, photo, open)
         }
@@ -71,28 +84,35 @@ private fun Library(edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -> Unit,
     var deleting by remember { mutableStateOf<Item?>(null) }
     val shown = all.filter { it.name.contains(query, ignoreCase = true) }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 90.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> if (u != null) open(u) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge, placeholder = { Text("ابحث في مستنداتك") },
-                leadingIcon = { Icon(Icons.Default.Search, null) })
+            Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Ink, Jade)),
+                androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(20.dp)) {
+                val white = androidx.compose.ui.graphics.Color.White
+                Text("PDF Studio", color = white, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("${all.size} مستند  •  ${all.sumOf { it.size } / 1024} ك.ب", color = white.copy(alpha = 0.8f))
+                Spacer(Modifier.height(14.dp))
+                TextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge, placeholder = { Text("ابحث في مستنداتك") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    colors = TextFieldDefaults.colors(focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+            }
         }
         item {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-                listOf(Triple("📷", "مسح", scan), Triple("🪪", "صور رسمية", photo), Triple("🧰", "كل الأدوات", tools))
-                    .forEach { (icon, title, action) ->
-                        Column(Modifier.clickable { action() }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
-                                Text(icon, Modifier.padding(16.dp), fontSize = 26.sp)
-                            }
-                            Text(title, fontSize = 13.sp)
-                        }
-                    }
+                Tile(Ic.scan, Jade, "مسح", scan)
+                Tile(Ic.id, Coral, "صور رسمية", photo)
+                Tile(Ic.folder, Violet, "فتح ملف") { picker.launch(arrayOf("application/pdf")) }
+                Tile(Ic.grid, Amber, "الأدوات", tools)
             }
         }
-        item { Text("المستندات (${shown.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
-        if (shown.isEmpty()) item { Text("لا توجد مستندات بعد. اضغط «مسح جديد» لتبدأ.", Modifier.padding(24.dp)) }
+        item { Text("الأخيرة", fontWeight = FontWeight.Bold, fontSize = 20.sp) }
+        if (shown.isEmpty()) item { EmptyState(Modifier.fillMaxWidth(), Ic.doc, "مكتبتك فارغة", "اضغط زر المسح لإنشاء أول مستند") }
         items(shown, key = { it.uri.toString() }) { d ->
             var menu by remember { mutableStateOf(false) }
             val thumb by produceState<Bitmap?>(null, d.uri) {
@@ -103,12 +123,12 @@ private fun Library(edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -> Unit,
             ElevatedCard({ open(d.uri) }) {
                 Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(60.dp, 78.dp), Alignment.Center) {
-                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } ?: Text("📄", fontSize = 30.sp)
+                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } ?: Icon(Ic.doc, null)
                     }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(d.name, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(friendly(d.name), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val date = SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(d.date * 1000))
-                        Text("$date  •  ${d.size / 1024} KB", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
+                        Text("$date  •  ${d.size / 1024} ك.ب", fontSize = 12.sp, color = MaterialTheme.colorScheme.outline)
                     }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "خيارات") }

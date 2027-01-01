@@ -167,10 +167,12 @@ fun ScanScreen(close: () -> Unit, open: (Uri) -> Unit) {
         Column(Modifier.fillMaxSize().padding(pad).padding(16.dp), Arrangement.spacedBy(12.dp)) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Template.entries) { t ->
-                    FilterChip(template == t, { if (template != t) { template = t; pages = emptyList() } }, { Text(t.title) })
+                    TemplateCard(t, template == t) { if (template != t) { template = t; pages = emptyList() } }
                 }
             }
-            LazyRow(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (pages.isEmpty()) EmptyState(Modifier.weight(1f).fillMaxWidth(), Ic.scan, "امسح مستندك",
+                "اختر القالب ثم ضع الورقة على سطح داكن بإضاءة جيدة")
+            else LazyRow(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(pages) { u ->
                     val preview by produceState<Bitmap?>(null, u, filter) {
                         value = null
@@ -206,9 +208,9 @@ fun ScanScreen(close: () -> Unit, open: (Uri) -> Unit) {
                 }
             }
             if (pages.isNotEmpty()) FilledTonalButton({ export { ocr = Ocr.recognize(ctx, pages) } },
-                Modifier.fillMaxWidth(), enabled = !busy) { Text("🔎 استخراج النص (OCR)") }
+                Modifier.fillMaxWidth(), enabled = !busy) { Text("استخراج النص (OCR)") }
             Button({ scan() }, Modifier.fillMaxWidth(), enabled = !busy) {
-                Text(if (pages.isEmpty()) "📷 ابدأ المسح" else "📷 مسح من جديد")
+                Text(if (pages.isEmpty()) "ابدأ المسح" else "مسح من جديد")
             }
         }
     }
