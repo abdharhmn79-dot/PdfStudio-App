@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
                         text = { Text(text.take(700)) },
                         confirmButton = {
                             Button({
-                                val clip = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clip.setPrimaryClip(ClipData.newPlainText("crash", text))
                                 crash = null
                             }) { Text("نسخ التقرير") }
