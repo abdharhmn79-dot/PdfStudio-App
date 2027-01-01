@@ -38,7 +38,7 @@ fun CropBox(bitmap: Bitmap, e: Edit, change: (Edit) -> Unit) {
         }) {
             val a = Offset(size.width * e.l, size.height * e.t)
             val z = Offset(size.width * (1 - e.r), size.height * (1 - e.b))
-            val blue = androidx.compose.ui.graphics.Color(0xFF5B3DF5)
+            val blue = androidx.compose.ui.graphics.Color(0xFF0E9F85)
             drawRect(blue, a, Size(z.x - a.x, z.y - a.y), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
             listOf(a, z, Offset(a.x, z.y), Offset(z.x, a.y)).forEach { drawCircle(blue, 10.dp.toPx(), it) }
         }

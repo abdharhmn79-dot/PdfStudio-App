@@ -217,7 +217,7 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
                     .drawWithContent {
                         drawContent()
                         val w = this.size.height * 0.52f
-                        drawOval(androidx.compose.ui.graphics.Color(0x995B3DF5),
+                        drawOval(androidx.compose.ui.graphics.Color(0x990E9F85),
                             Offset((this.size.width - w) / 2, this.size.height * 0.09f), Size(w, this.size.height * 0.72f),
                             style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                     })

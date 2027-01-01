@@ -48,8 +48,8 @@ class MainActivity : ComponentActivity() {
         PDFBoxResourceLoader.init(applicationContext)
         incoming = intent?.data
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFFB4A5FF))
-                else lightColorScheme(primary = Color(0xFF5B3DF5), background = Color(0xFFF7F6FF))
+            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF5FD9C0))
+                else lightColorScheme(primary = Color(0xFF0E9F85), background = Color(0xFFF4F8F7))
             MaterialTheme(colors) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     val uri = incoming
@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
                     else if (uri != null) Viewer(uri, { editing = uri }) { incoming = null }
                     else if (photos) PhotoScreen({ photos = false }) { incoming = it }
                     else if (scanning) ScanScreen({ scanning = false }) { incoming = it }
-                    else Home({ scanning = true }, { editing = it }, { photos = true }) { incoming = it }
+                    else Shell({ scanning = true }, { editing = it }, { photos = true }) { incoming = it }
                 }
             }
         }
@@ -124,7 +124,7 @@ fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -
 
     val editPicker = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) edit(u) }
 
-    Scaffold(snackbarHost = { SnackbarHost(snack) }) { pad ->
+    Scaffold(contentWindowInsets = WindowInsets(0, 0, 0, 0), snackbarHost = { SnackbarHost(snack) }) { pad ->
         LazyVerticalGrid(
             GridCells.Fixed(2), Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -132,13 +132,13 @@ fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(
                     Modifier.fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(Color(0xFF5B3DF5), Color(0xFFFF5C7A))), MaterialTheme.shapes.extraLarge)
+                        .background(Brush.linearGradient(listOf(Color(0xFF0E9F85), Color(0xFF1565C0))), MaterialTheme.shapes.extraLarge)
                         .padding(24.dp)
                 ) {
                     Text("PDF Studio", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
                     Text("المسح الضوئي وكل أدوات PDF في مكان واحد", color = Color.White)
                     Spacer(Modifier.height(16.dp))
-                    Button({ viewer.launch(PDF) }, colors = ButtonDefaults.buttonColors(Color.White, Color(0xFF5B3DF5))) {
+                    Button({ viewer.launch(PDF) }, colors = ButtonDefaults.buttonColors(Color.White, Color(0xFF0E9F85))) {
                         Text("📂  افتح ملف PDF")
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = Color.White)
