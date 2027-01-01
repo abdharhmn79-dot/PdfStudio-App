@@ -98,27 +98,26 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
     }) { pad ->
         if (doc == null || e == null) Text("تعذّر فتح الملف (قد يكون محمياً)", Modifier.padding(pad).padding(24.dp))
         else Column(Modifier.fillMaxSize().padding(pad).padding(12.dp)) {
-            val preview by produceState<Bitmap?>(null, e) {
-                value = withContext(Dispatchers.Default) { runCatching { transform(doc.render(e.src, 900)!!, e) }.getOrNull() }
+            val key = if (cropping) e.copy(l = 0f, t = 0f, r = 0f, b = 0f) else e
+            val preview by produceState<Bitmap?>(null, key) {
+                value = withContext(Dispatchers.Default) { runCatching { transform(doc.render(key.src, 900)!!, key) }.getOrNull() }
             }
             Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-                preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } ?: CircularProgressIndicator()
+                val shown = preview
+                if (shown == null) CircularProgressIndicator()
+                else if (cropping) CropBox(shown, e) { change(it) }
+                else Image(shown.asImageBitmap(), null, Modifier.fillMaxSize())
             }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (cropping) {
-                Text("القص: يسار، أعلى، يمين، أسفل")
-                Slider(e.l, { change(e.copy(l = it)) }, valueRange = 0f..0.45f)
-                Slider(e.t, { change(e.copy(t = it)) }, valueRange = 0f..0.45f)
-                Slider(e.r, { change(e.copy(r = it)) }, valueRange = 0f..0.45f)
-                Slider(e.b, { change(e.copy(b = it)) }, valueRange = 0f..0.45f)
-            }
+            if (cropping) Button({
+                preview?.let { val c = autoCrop(it); change(e.copy(l = c[0], t = c[1], r = c[2], b = c[3])) }
+            }) { Text("🎯 قص تلقائي") }
+            PageStrip(doc, edits, index) { index = it }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Filter.entries) { f -> FilterChip(e.filter == f, { change(e.copy(filter = f)) }, { Text(f.title) }) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                TextButton({ if (index > 0) index-- }) { Text("السابقة") }
-                TextButton({ if (index < edits.lastIndex) index++ }) { Text("التالية") }
-                TextButton({ cropping = !cropping }) { Text("✂️ قص") }
+                TextButton({ cropping = !cropping }) { Text(if (cropping) "✅ تم القص" else "✂️ قص") }
                 TextButton({ change(e.copy(rot = (e.rot + 90) % 360, l = 0f, t = 0f, r = 0f, b = 0f)) }) { Text("🔄 تدوير") }
                 TextButton({ edits = edits.map { e.copy(src = it.src, rot = it.rot) } }) { Text("تطبيق على الكل") }
                 TextButton({ move(-1) }) { Text("تقديم الصفحة") }
