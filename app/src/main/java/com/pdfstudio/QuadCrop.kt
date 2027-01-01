@@ -151,7 +151,7 @@ fun QuadCrop(uri: Uri, close: () -> Unit, done: (Uri) -> Unit) {
 fun QuadEditor(bitmap: Bitmap, initial: PageShape?, close: () -> Unit, done: (PageShape) -> Unit) {
     val ctx = LocalContext.current
     val image = remember(bitmap) { bitmap.asImageBitmap() }
-    var shape by remember(bitmap) { mutableStateOf(initial ?: PageShape(detectPage(bitmap) ?: inset)) }
+    var shape by remember(bitmap) { mutableStateOf(initial ?: PageShape(runCatching { detectPage(bitmap) }.getOrNull() ?: inset)) }
     var active by remember { mutableIntStateOf(-1) }
     BackHandler(onBack = close)
     fun say(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show()
@@ -203,13 +203,17 @@ fun QuadEditor(bitmap: Bitmap, initial: PageShape?, close: () -> Unit, done: (Pa
                     val point = (shape.c + shape.m)[active]
                     val r = 58.dp.toPx()
                     val center = Offset(if (point.x < 0.5f) size.width - r else r, r)
-                    val half = bitmap.width / 12
+                    val half = (minOf(bitmap.width, bitmap.height) / 12).coerceIn(1, minOf(bitmap.width, bitmap.height) / 2)
+                    val sx = ((point.x * bitmap.width).toInt() - half).coerceIn(0, (bitmap.width - half * 2).coerceAtLeast(0))
+                    val sy = ((point.y * bitmap.height).toInt() - half).coerceIn(0, (bitmap.height - half * 2).coerceAtLeast(0))
+                    val sw = (half * 2).coerceAtMost(bitmap.width - sx).coerceAtLeast(1)
+                    val sh = (half * 2).coerceAtMost(bitmap.height - sy).coerceAtLeast(1)
                     val lens = Path().apply { addOval(Rect(center, r)) }
                     clipPath(lens) {
                         drawRect(Color.Black, Offset(center.x - r, center.y - r), Size(r * 2, r * 2))
                         drawImage(image,
-                            srcOffset = IntOffset((point.x * bitmap.width).toInt() - half, (point.y * bitmap.height).toInt() - half),
-                            srcSize = IntSize(half * 2, half * 2),
+                            srcOffset = IntOffset(sx, sy),
+                            srcSize = IntSize(sw, sh),
                             dstOffset = IntOffset((center.x - r).toInt(), (center.y - r).toInt()),
                             dstSize = IntSize((r * 2).toInt(), (r * 2).toInt()))
                     }
