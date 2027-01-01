@@ -151,14 +151,17 @@ fun QuadCrop(uri: Uri, close: () -> Unit, done: (Uri) -> Unit) {
 fun QuadEditor(bitmap: Bitmap, initial: PageShape?, close: () -> Unit, done: (PageShape) -> Unit) {
     val ctx = LocalContext.current
     val image = remember(bitmap) { bitmap.asImageBitmap() }
-    var shape by remember(bitmap) { mutableStateOf(initial ?: PageShape(runCatching { detectPage(bitmap) }.getOrNull() ?: inset)) }
+    var shape by remember(bitmap) { mutableStateOf(initial ?: PageShape(detectPage(bitmap) ?: inset)) }
     var active by remember { mutableIntStateOf(-1) }
     BackHandler(onBack = close)
     fun say(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show()
 
     Column(Modifier.fillMaxSize().background(Color(0xFF0B1418)).systemBarsPadding().padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("ضع الزوايا على أطراف الورقة، ونقطتي الوسط على انحنائها", color = Color.White)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("ضع الزوايا على الأطراف، والوسط على الانحناء", Modifier.weight(1f), color = Color.White)
+            TextButton(close) { Text("إلغاء", color = Color.White) }
+        }
         Box(Modifier.weight(1f).fillMaxWidth().padding(14.dp), Alignment.Center) {
             Canvas(Modifier.aspectRatio(bitmap.width.toFloat() / bitmap.height).pointerInput(bitmap) {
                 detectDragGestures(
@@ -203,17 +206,13 @@ fun QuadEditor(bitmap: Bitmap, initial: PageShape?, close: () -> Unit, done: (Pa
                     val point = (shape.c + shape.m)[active]
                     val r = 58.dp.toPx()
                     val center = Offset(if (point.x < 0.5f) size.width - r else r, r)
-                    val half = (minOf(bitmap.width, bitmap.height) / 12).coerceIn(1, minOf(bitmap.width, bitmap.height) / 2)
-                    val sx = ((point.x * bitmap.width).toInt() - half).coerceIn(0, (bitmap.width - half * 2).coerceAtLeast(0))
-                    val sy = ((point.y * bitmap.height).toInt() - half).coerceIn(0, (bitmap.height - half * 2).coerceAtLeast(0))
-                    val sw = (half * 2).coerceAtMost(bitmap.width - sx).coerceAtLeast(1)
-                    val sh = (half * 2).coerceAtMost(bitmap.height - sy).coerceAtLeast(1)
+                    val half = bitmap.width / 12
                     val lens = Path().apply { addOval(Rect(center, r)) }
                     clipPath(lens) {
                         drawRect(Color.Black, Offset(center.x - r, center.y - r), Size(r * 2, r * 2))
                         drawImage(image,
-                            srcOffset = IntOffset(sx, sy),
-                            srcSize = IntSize(sw, sh),
+                            srcOffset = IntOffset((point.x * bitmap.width).toInt() - half, (point.y * bitmap.height).toInt() - half),
+                            srcSize = IntSize(half * 2, half * 2),
                             dstOffset = IntOffset((center.x - r).toInt(), (center.y - r).toInt()),
                             dstSize = IntSize((r * 2).toInt(), (r * 2).toInt()))
                     }
@@ -227,7 +226,6 @@ fun QuadEditor(bitmap: Bitmap, initial: PageShape?, close: () -> Unit, done: (Pa
             Text(if (shape.sides) "نقطتا الانحناء: على الجانبين ⇄" else "نقطتا الانحناء: أعلى وأسفل ⇄", color = Color.White)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(close) { Text("إلغاء", color = Color.White) }
             TextButton({ detectPage(bitmap)?.let { shape = PageShape(it) } ?: say("لم أتعرف على الورقة، اضبط النقاط يدوياً") }) {
                 Text("تلقائي", color = Color.White)
             }

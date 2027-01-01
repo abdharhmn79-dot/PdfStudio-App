@@ -45,10 +45,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val report = java.io.File(filesDir, "crash.txt")
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { report.writeText(error.stackTraceToString().take(4000)) }
+            previous?.uncaughtException(thread, error)
+        }
+        val lastCrash = if (report.exists()) report.readText().also { report.delete() } else null
         PDFBoxResourceLoader.init(applicationContext)
         incoming = intent?.data
         setContent {
             AppTheme {
+                var crash by remember { mutableStateOf(lastCrash) }
+                crash?.let { text ->
+                    AlertDialog({ crash = null }, title = { Text("توقف التطبيق في المرة السابقة") },
+                        text = { Text(text.take(700)) },
+                        confirmButton = {
+                            Button({
+                                val clip = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clip.setPrimaryClip(ClipData.newPlainText("crash", text))
+                                crash = null
+                            }) { Text("نسخ التقرير") }
+                        },
+                        dismissButton = { TextButton({ crash = null }) { Text("إغلاق") } })
+                }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     val uri = incoming
                     var scanning by remember { mutableStateOf(false) }

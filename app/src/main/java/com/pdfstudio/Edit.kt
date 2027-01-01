@@ -69,27 +69,16 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
     val scope = rememberCoroutineScope()
     val doc = remember(uri) { runCatching { PdfDoc(ctx, uri) }.getOrNull() }
     DisposableEffect(uri) { onDispose { doc?.close() } }
-    
+    BackHandler(onBack = close)
     var edits by remember { mutableStateOf(List(doc?.count ?: 0) { Edit(it) }) }
     var index by remember { mutableIntStateOf(0) }
     var cropping by remember { mutableStateOf(false) }
-    BackHandler(enabled = !cropping, onBack = close)
     var busy by remember { mutableStateOf(false) }
     val e = edits.getOrNull(index)
     fun change(n: Edit) { edits = edits.toMutableList().also { it[index] = n } }
     fun move(step: Int) {
         val to = index + step
         if (to in edits.indices) { edits = edits.toMutableList().also { Collections.swap(it, index, to) }; index = to }
-    }
-
-    if (cropping && doc != null && e != null) {
-        val page by produceState<Bitmap?>(null, e.src, e.rot) {
-            value = withContext(Dispatchers.Default) { doc.render(e.src, 1600)?.let { turned(it, e.rot) } }
-        }
-        val shown = page
-        if (shown == null) Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-        else QuadEditor(shown, e.quad, { cropping = false }) { change(e.copy(quad = it)); cropping = false }
-        return
     }
 
     Scaffold(topBar = {
@@ -140,6 +129,25 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
                 Tile(Ic.next, Violet, "تأخير") { move(1) }
                 Tile(Ic.trash, Coral, "حذف") { if (edits.size > 1) { edits = edits - e; index = minOf(index, edits.lastIndex) } }
                 Tile(Ic.undo, Jade, "تراجع") { change(Edit(e.src)) }
+            }
+        }
+    }
+
+    if (cropping && doc != null && e != null) {
+        androidx.compose.ui.window.Dialog({ cropping = false },
+            androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+            val page by produceState<Result<Bitmap>?>(null, e.src, e.rot) {
+                value = withContext(Dispatchers.Default) { runCatching { turned(doc.render(e.src, 1600)!!, e.rot) } }
+            }
+            Surface(Modifier.fillMaxSize()) {
+                val result = page
+                val shown = result?.getOrNull()
+                if (shown != null) QuadEditor(shown, e.quad, { cropping = false }) { change(e.copy(quad = it)); cropping = false }
+                else Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+                    if (result == null) CircularProgressIndicator()
+                    else Text("تعذّر تجهيز الصفحة: ${result.exceptionOrNull()?.message}", Modifier.padding(24.dp))
+                    TextButton({ cropping = false }) { Text("إلغاء") }
+                }
             }
         }
     }
