@@ -23,24 +23,50 @@ fun CropBox(bitmap: Bitmap, e: Edit, change: (Edit) -> Unit) {
     Box(Modifier.aspectRatio(bitmap.width.toFloat() / bitmap.height)) {
         Image(bitmap.asImageBitmap(), null, Modifier.fillMaxSize())
         Canvas(Modifier.fillMaxSize().pointerInput(e.src, e.rot) {
-            var h = 0; var v = 0
+            var h = 0; var v = 0; var move = false
             detectDragGestures(onDragStart = { p ->
                 val x = p.x / size.width; val y = p.y / size.height
-                h = if (x < (current.l + 1 - current.r) / 2) -1 else 1
-                v = if (y < (current.t + 1 - current.b) / 2) -1 else 1
+                val right = 1 - current.r; val bottom = 1 - current.b
+                h = if (kotlin.math.abs(x - current.l) < 0.12f) -1 else if (kotlin.math.abs(x - right) < 0.12f) 1 else 0
+                v = if (kotlin.math.abs(y - current.t) < 0.1f) -1 else if (kotlin.math.abs(y - bottom) < 0.1f) 1 else 0
+                move = h == 0 && v == 0 && x > current.l && x < right && y > current.t && y < bottom
             }) { _, d ->
                 val dx = d.x / size.width; val dy = d.y / size.height
                 var n = current
-                n = if (h < 0) n.copy(l = (n.l + dx).coerceIn(0f, 0.45f)) else n.copy(r = (n.r - dx).coerceIn(0f, 0.45f))
-                n = if (v < 0) n.copy(t = (n.t + dy).coerceIn(0f, 0.45f)) else n.copy(b = (n.b - dy).coerceIn(0f, 0.45f))
+                if (move) {
+                    val mx = dx.coerceIn(-n.l, n.r); val my = dy.coerceIn(-n.t, n.b)
+                    n = n.copy(l = n.l + mx, r = n.r - mx, t = n.t + my, b = n.b - my)
+                }
+                if (h < 0) n = n.copy(l = (n.l + dx).coerceIn(0f, 0.9f - n.r))
+                if (h > 0) n = n.copy(r = (n.r - dx).coerceIn(0f, 0.9f - n.l))
+                if (v < 0) n = n.copy(t = (n.t + dy).coerceIn(0f, 0.9f - n.b))
+                if (v > 0) n = n.copy(b = (n.b - dy).coerceIn(0f, 0.9f - n.t))
                 update(n)
             }
         }) {
-            val a = Offset(size.width * e.l, size.height * e.t)
-            val z = Offset(size.width * (1 - e.r), size.height * (1 - e.b))
-            val blue = androidx.compose.ui.graphics.Color(0xFF0E9F85)
-            drawRect(blue, a, Size(z.x - a.x, z.y - a.y), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
-            listOf(a, z, Offset(a.x, z.y), Offset(z.x, a.y)).forEach { drawCircle(blue, 10.dp.toPx(), it) }
+            val left = size.width * e.l; val top = size.height * e.t
+            val right = size.width * (1 - e.r); val bottom = size.height * (1 - e.b)
+            val dim = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)
+            val white = androidx.compose.ui.graphics.Color.White
+            drawRect(dim, Offset.Zero, Size(size.width, top))
+            drawRect(dim, Offset(0f, bottom), Size(size.width, size.height - bottom))
+            drawRect(dim, Offset(0f, top), Size(left, bottom - top))
+            drawRect(dim, Offset(right, top), Size(size.width - right, bottom - top))
+            for (i in 1..2) {
+                val x = left + (right - left) * i / 3; val y = top + (bottom - top) * i / 3
+                drawLine(white.copy(alpha = 0.5f), Offset(x, top), Offset(x, bottom), 1.dp.toPx())
+                drawLine(white.copy(alpha = 0.5f), Offset(left, y), Offset(right, y), 1.dp.toPx())
+            }
+            drawRect(white, Offset(left, top), Size(right - left, bottom - top), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+            val len = 22.dp.toPx(); val thick = 6.dp.toPx()
+            listOf(left to 1f, right to -1f).forEach { (x, sx) ->
+                listOf(top to 1f, bottom to -1f).forEach { (y, sy) ->
+                    drawLine(Jade, Offset(x, y), Offset(x + len * sx, y), thick)
+                    drawLine(Jade, Offset(x, y), Offset(x, y + len * sy), thick)
+                }
+                drawLine(Jade, Offset(x, (top + bottom) / 2 - len / 2), Offset(x, (top + bottom) / 2 + len / 2), thick)
+            }
+            listOf(top, bottom).forEach { drawLine(Jade, Offset((left + right) / 2 - len / 2, it), Offset((left + right) / 2 + len / 2, it), thick) }
         }
     }
 }

@@ -29,11 +29,17 @@ object Ocr {
         val tess = TessBaseAPI()
         try {
             if (!tess.init(prepare(c), "ara+eng")) return false
-            val page = decode(c, u, 1200)
-            fun score(b: android.graphics.Bitmap): Int { tess.setImage(b); tess.getUTF8Text(); return tess.meanConfidence() }
+            val page = applyFilter(decode(c, u, 1600), Filter.MAGIC)
+            fun score(b: android.graphics.Bitmap): Int {
+                tess.setImage(b)
+                tess.getUTF8Text()
+                val sure = tess.wordConfidences()?.filter { it > 60 }?.sum() ?: 0
+                tess.clear()
+                return sure
+            }
             val flipped = android.graphics.Bitmap.createBitmap(page, 0, 0, page.width, page.height,
                 android.graphics.Matrix().apply { postRotate(180f) }, true)
-            return score(flipped) > score(page) + 10
+            return score(flipped) > score(page) * 1.2 + 60
         } finally { tess.recycle() }
     }
 

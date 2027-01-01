@@ -51,6 +51,18 @@ private fun layout(p: Paper, s: PhotoSize): Sheet {
     val a = fit(p.w, p.h); val b = fit(p.h, p.w)
     return if (b.cols * b.rows > a.cols * a.rows) b else a
 }
+enum class Guide(val title: String) { MARKS("علامات قص"), FRAME("إطار"), BOTH("الاثنان"), NONE("بدون") }
+
+// خطوط قصيرة في الهوامش على امتداد كل خط قص: x1, y1, x2, y2 بالملليمتر
+private fun marks(g: Sheet, s: PhotoSize, n: Int): List<FloatArray> {
+    val all = spots(g, s, n)
+    val xs = all.flatMap { listOf(it.first, it.first + s.w) }
+    val ys = all.flatMap { listOf(it.second, it.second + s.h) }
+    val left = xs.min(); val right = xs.max(); val top = ys.min(); val bottom = ys.max()
+    return xs.distinct().flatMap { listOf(floatArrayOf(it, top - 4.5f, it, top - 0.8f), floatArrayOf(it, bottom + 0.8f, it, bottom + 4.5f)) } +
+        ys.distinct().flatMap { listOf(floatArrayOf(left - 4.5f, it, left - 0.8f, it), floatArrayOf(right + 0.8f, it, right + 4.5f, it)) }
+}
+
 private fun spots(g: Sheet, s: PhotoSize, n: Int): List<Pair<Float, Float>> {
     val rows = (n + g.cols - 1) / g.cols
     val left = (g.pw - g.cols * (s.w + 2) + 2) / 2f
@@ -133,7 +145,7 @@ private fun render(p: Person, s: PhotoSize, f: Framing, back: Back, light: Float
     return out
 }
 
-private fun sheetImage(photo: Bitmap, s: PhotoSize, p: Paper, n: Int, dpi: Int): Bitmap {
+private fun sheetImage(photo: Bitmap, s: PhotoSize, p: Paper, n: Int, dpi: Int, guide: Guide): Bitmap {
     val g = layout(p, s); val k = dpi / 25.4f
     val out = Bitmap.createBitmap((g.pw * k).toInt(), (g.ph * k).toInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out).apply { drawColor(Color.WHITE) }
@@ -141,12 +153,16 @@ private fun sheetImage(photo: Bitmap, s: PhotoSize, p: Paper, n: Int, dpi: Int):
     spots(g, s, n).forEach { (x, y) ->
         val r = RectF(x * k, y * k, (x + s.w) * k, (y + s.h) * k)
         canvas.drawBitmap(photo, null, r, Paint(Paint.FILTER_BITMAP_FLAG))
-        canvas.drawRect(r, line)
+        if (guide == Guide.FRAME || guide == Guide.BOTH) canvas.drawRect(r, line)
+    }
+    if (guide == Guide.MARKS || guide == Guide.BOTH) {
+        val mark = Paint().apply { color = Color.BLACK; strokeWidth = maxOf(1f, 0.2f * k) }
+        marks(g, s, n).forEach { canvas.drawLine(it[0] * k, it[1] * k, it[2] * k, it[3] * k, mark) }
     }
     return out
 }
 
-private fun savePdf(c: Context, photo: Bitmap, s: PhotoSize, p: Paper, n: Int): Uri = PDDocument().use { doc ->
+private fun savePdf(c: Context, photo: Bitmap, s: PhotoSize, p: Paper, n: Int, guide: Guide): Uri = PDDocument().use { doc ->
     val mm = 72f / 25.4f
     val g = layout(p, s)
     val page = PDPage(PDRectangle(g.pw * mm, g.ph * mm))
@@ -157,8 +173,14 @@ private fun savePdf(c: Context, photo: Bitmap, s: PhotoSize, p: Paper, n: Int): 
         cs.setLineWidth(0.3f)
         spots(g, s, n).forEach { (x, y) ->
             cs.drawImage(image, x * mm, (g.ph - y - s.h) * mm, s.w * mm, s.h * mm)
-            cs.addRect(x * mm, (g.ph - y - s.h) * mm, s.w * mm, s.h * mm)
-            cs.stroke()
+            if (guide == Guide.FRAME || guide == Guide.BOTH) {
+                cs.addRect(x * mm, (g.ph - y - s.h) * mm, s.w * mm, s.h * mm)
+                cs.stroke()
+            }
+        }
+        if (guide == Guide.MARKS || guide == Guide.BOTH) {
+            cs.setStrokingColor(0, 0, 0)
+            marks(g, s, n).forEach { cs.moveTo(it[0] * mm, (g.ph - it[1]) * mm); cs.lineTo(it[2] * mm, (g.ph - it[3]) * mm); cs.stroke() }
         }
     }
     PdfOps.save(c, "photos_${System.currentTimeMillis()}.pdf", "application/pdf") { doc.save(it) }
@@ -188,6 +210,7 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
     var sat by remember { mutableFloatStateOf(1f) }
     var warm by remember { mutableFloatStateOf(0f) }
     var tab by remember { mutableIntStateOf(0) }
+    var guide by remember { mutableStateOf(Guide.MARKS) }
     var camera by remember { mutableStateOf(false) }
     BackHandler(onBack = close)
     fun say(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
@@ -272,14 +295,15 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
                                 Text("$n نسخة من $max")
                                 TextButton({ wanted = n + 1 }) { Text("➕") }
                             }
-                            val sheet = remember(photo, paper, n) { sheetImage(photo, size, paper, n, 60) }
+                            Chips(Guide.entries, guide, { it.title }) { guide = it }
+                            val sheet = remember(photo, paper, n, guide) { sheetImage(photo, size, paper, n, 100, guide) }
                             Image(sheet.asImageBitmap(), null, Modifier.height(220.dp).border(1.dp, MaterialTheme.colorScheme.outline))
-                            Button({ work({ savePdf(ctx, photo, size, paper, n) }, saved) }, Modifier.fillMaxWidth(), enabled = !busy) {
+                            Button({ work({ savePdf(ctx, photo, size, paper, n, guide) }, saved) }, Modifier.fillMaxWidth(), enabled = !busy) {
                                 Text("حفظ ورقة الطباعة PDF")
                             }
                             OutlinedButton({
                                 work({
-                                    listOf("sheet" to sheetImage(photo, size, paper, n, 300), "photo" to photo).forEach { (name, b) ->
+                                    listOf("sheet" to sheetImage(photo, size, paper, n, 300, guide), "photo" to photo).forEach { (name, b) ->
                                         PdfOps.save(ctx, "${name}_${System.currentTimeMillis()}.jpg", "image/jpeg") { b.compress(Bitmap.CompressFormat.JPEG, 97, it) }
                                     }
                                 }) { say("حُفظت الصور في Download/PdfStudio") }

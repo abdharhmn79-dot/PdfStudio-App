@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 enum class Filter(val title: String) {
-    ORIGINAL("الأصلي"), MAGIC("سحري"), CLEAN("إزالة الظلال"), SHARP("فائق الوضوح"), HAND("خط اليد"),
+    ORIGINAL("الأصلي"), MAGIC("سحري"), DEEP("سحري عميق"), CLEAN("إزالة الظلال"), SHARP("فائق الوضوح"), HAND("خط اليد"),
     BW("أبيض وأسود"), COPY("آلة تصوير"), BLUE("حبر أزرق"), BOARD("سبورة"), GRAY("رمادي"),
     VIVID("ألوان حيوية"), LIGHT("تفتيح"), ECO("توفير الحبر"), VINTAGE("ورق عتيق"), INVERT("ليلي معكوس")
 }
@@ -49,7 +49,7 @@ fun applyFilter(src: Bitmap, f: Filter, strength: Float = 1f): Bitmap {
     val w = src.width
     val h = src.height
     val original = IntArray(w * h).also { src.getPixels(it, 0, w, 0, 0, w, h) }
-    val flat = f in listOf(Filter.MAGIC, Filter.CLEAN, Filter.SHARP, Filter.HAND, Filter.BW, Filter.COPY, Filter.BLUE, Filter.BOARD, Filter.ECO)
+    val flat = f in listOf(Filter.MAGIC, Filter.DEEP, Filter.CLEAN, Filter.SHARP, Filter.HAND, Filter.BW, Filter.COPY, Filter.BLUE, Filter.BOARD, Filter.ECO)
     val light = if (flat) IntArray(w * h).also { background(src).getPixels(it, 0, w, 0, 0, w, h) } else null
     var out = IntArray(w * h) { i ->
         var r = Color.red(original[i]); var g = Color.green(original[i]); var b = Color.blue(original[i])
@@ -67,7 +67,8 @@ fun applyFilter(src: Bitmap, f: Filter, strength: Float = 1f): Bitmap {
         }
         fun saturate(c: Int, s: Float) = clip(l + (c - l) * s)
         when (f) {
-            Filter.MAGIC -> Color.rgb(paper(r, 2), paper(g, 2), paper(b, 2))
+            Filter.MAGIC -> Color.rgb(clip((r - 128) * 1.35f + 123), clip((g - 128) * 1.35f + 123), clip((b - 128) * 1.35f + 123))
+            Filter.DEEP -> Color.rgb(paper(r, 2), paper(g, 2), paper(b, 2))
             Filter.CLEAN -> Color.rgb(r, g, b)
             Filter.SHARP -> Color.rgb(paper(r, 2), paper(g, 2), paper(b, 2))
             Filter.HAND -> gray(paper(l.toInt(), 3))

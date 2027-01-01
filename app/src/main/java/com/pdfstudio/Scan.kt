@@ -81,6 +81,7 @@ fun ScanScreen(close: () -> Unit, open: (Uri) -> Unit) {
     var template by remember { mutableStateOf(Template.A4) }
     var filter by remember { mutableStateOf(Filter.MAGIC) }
     var strength by remember { mutableFloatStateOf(1f) }
+    var cropping by remember { mutableStateOf<Uri?>(null) }
     var pages by remember { mutableStateOf(emptyList<Uri>()) }
     var busy by remember { mutableStateOf(false) }
     var ocr by remember { mutableStateOf<String?>(null) }
@@ -121,6 +122,12 @@ fun ScanScreen(close: () -> Unit, open: (Uri) -> Unit) {
         }
     }
 
+    val target = cropping
+    if (target != null) {
+        QuadCrop(target, { cropping = null }) { new -> pages = pages.map { if (it == target) new else it }; cropping = null }
+        return
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snack) },
         topBar = { TopAppBar(title = { Text("الماسح الضوئي") }, navigationIcon = { TextButton(close) { Text("رجوع") } }) }
@@ -141,8 +148,12 @@ fun ScanScreen(close: () -> Unit, open: (Uri) -> Unit) {
                     }
                     Box(Modifier.fillParentMaxWidth(0.85f).fillParentMaxHeight(), Alignment.Center) {
                         preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize()) } ?: CircularProgressIndicator()
-                        FilledTonalIconButton({ export { pages = pages.map { if (it == u) rotate(ctx, it, 90f) else it } } },
-                            Modifier.align(Alignment.BottomCenter), enabled = !busy) { Icon(Ic.rotate, "تدوير") }
+                        Row(Modifier.align(Alignment.BottomCenter), Arrangement.spacedBy(8.dp)) {
+                            fun turn(degrees: Float) = export { pages = pages.map { if (it == u) rotate(ctx, it, degrees) else it } }
+                            FilledTonalButton({ cropping = u }, enabled = !busy) { Text("قص") }
+                            FilledTonalButton({ turn(180f) }, enabled = !busy) { Text("قلب 180°") }
+                            FilledTonalIconButton({ turn(90f) }, enabled = !busy) { Icon(Ic.rotate, "تدوير") }
+                        }
                     }
                 }
             }
