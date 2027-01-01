@@ -69,10 +69,11 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
     val scope = rememberCoroutineScope()
     val doc = remember(uri) { runCatching { PdfDoc(ctx, uri) }.getOrNull() }
     DisposableEffect(uri) { onDispose { doc?.close() } }
-    BackHandler(enabled = !cropping, onBack = close)
+    
     var edits by remember { mutableStateOf(List(doc?.count ?: 0) { Edit(it) }) }
     var index by remember { mutableIntStateOf(0) }
     var cropping by remember { mutableStateOf(false) }
+    BackHandler(enabled = !cropping, onBack = close)
     var busy by remember { mutableStateOf(false) }
     val e = edits.getOrNull(index)
     fun change(n: Edit) { edits = edits.toMutableList().also { it[index] = n } }
