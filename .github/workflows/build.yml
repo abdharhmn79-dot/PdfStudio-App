@@ -21,8 +21,6 @@ jobs:
           curl -fsSL --retry 3 -o app/src/main/res/font/tajawal_regular.ttf https://github.com/google/fonts/raw/main/ofl/tajawal/Tajawal-Regular.ttf
           curl -fsSL --retry 3 -o app/src/main/res/font/tajawal_bold.ttf https://github.com/google/fonts/raw/main/ofl/tajawal/Tajawal-Bold.ttf
       - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with: { name: PdfStudio-apk, path: app/build/outputs/apk/debug/*.apk }
 
       - name: Sign APK with Persistent Keystore
         env:
@@ -44,3 +42,6 @@ jobs:
               "$APK_PATH"
             cp -f app-signed.apk "$APK_PATH"
           fi
+
+      - uses: actions/upload-artifact@v4
+        with: { name: PdfStudio-apk, path: app/build/outputs/apk/debug/*.apk }
