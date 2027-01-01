@@ -23,14 +23,14 @@ import kotlinx.coroutines.*
 import java.util.Collections
 
 data class Edit(val src: Int, val rot: Int = 0, val filter: Filter = Filter.ORIGINAL,
-    val l: Float = 0f, val t: Float = 0f, val r: Float = 0f, val b: Float = 0f)
+    val l: Float = 0f, val t: Float = 0f, val r: Float = 0f, val b: Float = 0f, val strength: Float = 1f)
 
 private fun transform(source: Bitmap, e: Edit): Bitmap {
     val m = Matrix().apply { postRotate(e.rot.toFloat()) }
     val x = Bitmap.createBitmap(source, 0, 0, source.width, source.height, m, true)
     val cut = Bitmap.createBitmap(x, (x.width * e.l).toInt(), (x.height * e.t).toInt(),
         (x.width * (1 - e.l - e.r)).toInt().coerceAtLeast(1), (x.height * (1 - e.t - e.b)).toInt().coerceAtLeast(1))
-    return applyFilter(cut, e.filter)
+    return applyFilter(cut, e.filter, e.strength)
 }
 
 private fun saveEdits(c: Context, uri: Uri, edits: List<Edit>): Uri {
@@ -113,8 +113,12 @@ fun Editor(uri: Uri, close: () -> Unit, saved: (Uri) -> Unit) {
                 preview?.let { val c = autoCrop(it); change(e.copy(l = c[0], t = c[1], r = c[2], b = c[3])) }
             }) { Text("قص تلقائي") }
             PageStrip(doc, edits, index) { index = it }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(Filter.entries) { f -> FilterChip(e.filter == f, { change(e.copy(filter = f)) }, { Text(f.title) }) }
+            if (!cropping) {
+                val small by produceState<Bitmap?>(null, e.src, e.rot) {
+                    value = withContext(Dispatchers.Default) { runCatching { transform(doc.render(e.src, 240)!!, Edit(e.src, e.rot)) }.getOrNull() }
+                }
+                FilterStrip(small, e.filter) { change(e.copy(filter = it, strength = 1f)) }
+                if (e.filter != Filter.ORIGINAL) Strength(e.strength) { change(e.copy(strength = it)) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
                 Tile(Ic.cut, Jade, if (cropping) "تم" else "قص") { cropping = !cropping }

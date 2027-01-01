@@ -25,6 +25,18 @@ object Ocr {
         return c.filesDir.absolutePath
     }
 
+    fun upsideDown(c: Context, u: Uri): Boolean {
+        val tess = TessBaseAPI()
+        try {
+            if (!tess.init(prepare(c), "ara+eng")) return false
+            val page = decode(c, u, 1200)
+            fun score(b: android.graphics.Bitmap): Int { tess.setImage(b); tess.getUTF8Text(); return tess.meanConfidence() }
+            val flipped = android.graphics.Bitmap.createBitmap(page, 0, 0, page.width, page.height,
+                android.graphics.Matrix().apply { postRotate(180f) }, true)
+            return score(flipped) > score(page) + 10
+        } finally { tess.recycle() }
+    }
+
     fun recognize(c: Context, uris: List<Uri>): String {
         val tess = TessBaseAPI()
         try {

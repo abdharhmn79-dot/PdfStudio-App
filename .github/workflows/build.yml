@@ -20,28 +20,17 @@ jobs:
           mkdir -p app/src/main/res/font
           curl -fsSL --retry 3 -o app/src/main/res/font/tajawal_regular.ttf https://github.com/google/fonts/raw/main/ofl/tajawal/Tajawal-Regular.ttf
           curl -fsSL --retry 3 -o app/src/main/res/font/tajawal_bold.ttf https://github.com/google/fonts/raw/main/ofl/tajawal/Tajawal-Bold.ttf
-      - run: gradle assembleDebug --no-daemon
-
-      - name: Sign APK with Persistent Keystore
+      - name: Restore signing key
         env:
-          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-          STORE_PASS: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > signing.jks
-            APK_PATH=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-            BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
-            "$BUILD_TOOLS/apksigner" sign \
-              --ks signing.jks \
-              --ks-pass "pass:$STORE_PASS" \
-              --ks-key-alias "$KEY_ALIAS" \
-              --key-pass "pass:$KEY_PASS" \
-              --out app-signed.apk \
-              "$APK_PATH"
-            cp -f app-signed.apk "$APK_PATH"
-          fi
-
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Secret KEYSTORE_BASE64 is missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+      - run: gradle assembleDebug --no-daemon
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with: { name: PdfStudio-apk, path: app/build/outputs/apk/debug/*.apk }

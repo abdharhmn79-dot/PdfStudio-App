@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
                     var photos by remember { mutableStateOf(false) }
                     val target = editing
                     if (target != null) Editor(target, { editing = null }) { editing = null; incoming = it }
-                    else if (uri != null) Viewer(uri, { editing = uri }) { incoming = null }
+                    else if (uri != null) Viewer(uri, { editing = uri }, { incoming = it }) { incoming = null }
                     else if (photos) PhotoScreen({ photos = false }) { incoming = it }
                     else if (scanning) ScanScreen({ scanning = false }) { incoming = it }
                     else Shell({ scanning = true }, { editing = it }, { photos = true }) { incoming = it }
@@ -170,11 +170,17 @@ fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -
 }
 
 @Composable
-fun Viewer(uri: Uri, edit: () -> Unit, close: () -> Unit) {
+fun Viewer(uri: Uri, edit: () -> Unit, signed: (Uri) -> Unit, close: () -> Unit) {
     val ctx = LocalContext.current
     val result = remember(uri) { runCatching { PdfDoc(ctx, uri) } }
     val doc = result.getOrNull()
     DisposableEffect(uri) { onDispose { doc?.close() } }
+    var signing by remember { mutableStateOf<Int?>(null) }
+    val signPage = signing
+    if (signPage != null) {
+        SignScreen(uri, signPage, { signing = null }) { signing = null; signed(it) }
+        return
+    }
     BackHandler(onBack = close)
     var night by remember { mutableStateOf(false) }
     var zoom by remember { mutableFloatStateOf(1f) }
@@ -189,6 +195,7 @@ fun Viewer(uri: Uri, edit: () -> Unit, close: () -> Unit) {
             title = { if (doc != null) Text("${list.firstVisibleItemIndex + 1} / ${doc.count}") },
             actions = {
                 IconButton(edit) { Icon(Ic.edit, "تعديل") }
+                TextButton({ signing = list.firstVisibleItemIndex }, enabled = doc != null) { Text("توقيع") }
                 TextButton({ zoom = if (zoom >= 2f) 1f else zoom + 0.5f }) { Text("${zoom}x") }
                 IconButton({ night = !night }) { Icon(Ic.moon, "ليلي") }
                 TextButton({

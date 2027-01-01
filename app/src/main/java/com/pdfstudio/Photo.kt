@@ -114,18 +114,20 @@ private fun prepare(c: Context, u: Uri): Person {
     return Person(src, cutout(src), auto, face != null)
 }
 
-private fun render(p: Person, s: PhotoSize, f: Framing, back: Back, light: Float, contrast: Float): Bitmap {
+private fun render(p: Person, s: PhotoSize, f: Framing, back: Back, light: Float, contrast: Float, angle: Float, sat: Float, warm: Float): Bitmap {
     val outH = s.h * 600 * 10 / 254
     val outW = s.w * 600 * 10 / 254
     val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
     canvas.drawColor(back.color ?: Color.WHITE)
     val k = outH / f.h
-    val m = Matrix().apply { postTranslate(-f.cx, -f.cy); postScale(k, k); postTranslate(outW / 2f, outH / 2f) }
+    val m = Matrix().apply { postTranslate(-f.cx, -f.cy); postRotate(angle); postScale(k, k); postTranslate(outW / 2f, outH / 2f) }
     val shift = 128 * (1 - contrast) + light
     val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        colorFilter = ColorMatrixColorFilter(floatArrayOf(
-            contrast, 0f, 0f, 0f, shift, 0f, contrast, 0f, 0f, shift, 0f, 0f, contrast, 0f, shift, 0f, 0f, 0f, 1f, 0f))
+        val matrix = ColorMatrix().apply { setSaturation(sat) }
+        matrix.postConcat(ColorMatrix(floatArrayOf(
+            contrast, 0f, 0f, 0f, shift + warm, 0f, contrast, 0f, 0f, shift, 0f, 0f, contrast, 0f, shift - warm, 0f, 0f, 0f, 1f, 0f)))
+        colorFilter = ColorMatrixColorFilter(matrix)
     }
     canvas.drawBitmap(if (back.color == null) p.original else p.cut, m, paint)
     return out
@@ -182,6 +184,11 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
     var contrast by remember { mutableFloatStateOf(1f) }
     var wanted by remember { mutableIntStateOf(100) }
     var busy by remember { mutableStateOf(false) }
+    var angle by remember { mutableFloatStateOf(0f) }
+    var sat by remember { mutableFloatStateOf(1f) }
+    var warm by remember { mutableFloatStateOf(0f) }
+    var tab by remember { mutableIntStateOf(0) }
+    var camera by remember { mutableStateOf(false) }
     BackHandler(onBack = close)
     fun say(m: String) = Toast.makeText(ctx, m, Toast.LENGTH_LONG).show()
     fun <T> work(job: () -> T, done: (T) -> Unit) {
@@ -191,22 +198,25 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
             busy = false
         }
     }
-    val picker = rememberLauncherForActivityResult(GetContent()) { u ->
-        if (u != null) work({ prepare(ctx, u) }) {
-            person = it; framing = it.auto
-            if (!it.face) say("لم يُكتشف وجه، اضبط الصورة يدوياً")
-        }
+    fun load(u: Uri) = work({ prepare(ctx, u) }) {
+        person = it; framing = it.auto; angle = 0f
+        if (!it.face) say("لم يُكتشف وجه، اضبط الصورة يدوياً")
+    }
+    val picker = rememberLauncherForActivityResult(GetContent()) { u -> if (u != null) load(u) }
+    if (camera) {
+        CameraCapture({ camera = false }) { camera = false; load(it) }
+        return
     }
     val max = layout(paper, size).let { it.cols * it.rows }
     val n = wanted.coerceIn(1, max)
     val p = person
-    val photo = remember(p, framing, size, back, light, contrast) { p?.let { render(it, size, framing, back, light, contrast) } }
+    val photo = remember(p, framing, size, back, light, contrast, angle, sat, warm) { p?.let { render(it, size, framing, back, light, contrast, angle, sat, warm) } }
 
     Scaffold(topBar = { TopAppBar(title = { Text("استوديو صور المعاملات") }, navigationIcon = { TextButton(close) { Text("رجوع") } }) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).padding(16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             if (photo != null) {
                 // المعاينة خارج منطقة التمرير حتى لا تتعارض مع السحب
-                Image(photo.asImageBitmap(), null, Modifier.height(280.dp).aspectRatio(size.w.toFloat() / size.h)
+                Image(photo.asImageBitmap(), null, Modifier.height(240.dp).aspectRatio(size.w.toFloat() / size.h)
                     .border(1.dp, MaterialTheme.colorScheme.outline)
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
@@ -221,38 +231,72 @@ fun PhotoScreen(close: () -> Unit, saved: (Uri) -> Unit) {
                             Offset((this.size.width - w) / 2, this.size.height * 0.09f), Size(w, this.size.height * 0.72f),
                             style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                     })
-                Text("حرّك بإصبع وكبّر بإصبعين ليطابق الرأس الإطار")
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                Button({ picker.launch("image/*") }, enabled = !busy) { Text("اختر صورة شخصية") }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (photo == null) EmptyState(Modifier.fillMaxWidth(), Ic.id, "صورة رسمية بثوانٍ", "قص تلقائي للوجه، خلفية نقية، وورقة طباعة جاهزة")
-                Chips(PhotoSize.entries, size, { it.title + " سم" }) { size = it }
-                if (photo != null && p != null) {
-                    TextButton({ framing = p.auto }) { Text("ضبط تلقائي للوجه") }
-                    Text("الخلفية"); Chips(Back.entries, back, { it.title }) { back = it }
-                    Text("الإضاءة"); Slider(light, { light = it }, valueRange = -40f..40f)
-                    Text("التباين"); Slider(contrast, { contrast = it }, valueRange = 0.8f..1.3f)
-                    Text("ورق الطباعة"); Chips(Paper.entries, paper, { it.title }) { paper = it }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ wanted = (n - 1).coerceAtLeast(1) }) { Text("➖") }
-                        Text("$n نسخة من $max")
-                        TextButton({ wanted = n + 1 }) { Text("➕") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ camera = true }, enabled = !busy) { Text("التقط صورة") }
+                OutlinedButton({ picker.launch("image/*") }, enabled = !busy) { Text("من المعرض") }
+            }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (photo == null || p == null) EmptyState(Modifier.weight(1f).fillMaxWidth(), Ic.id, "صورة رسمية بثوانٍ",
+                "التقط بالكاميرا الموجهة أو اختر من المعرض")
+            else {
+                TabRow(tab) {
+                    listOf("الإطار", "الخلفية", "الألوان", "الطباعة").forEachIndexed { i, name ->
+                        Tab(tab == i, { tab = i }, text = { Text(name) })
                     }
-                    val sheet = remember(photo, paper, n) { sheetImage(photo, size, paper, n, 60) }
-                    Image(sheet.asImageBitmap(), null, Modifier.height(260.dp).border(1.dp, MaterialTheme.colorScheme.outline))
-                    Button({ work({ savePdf(ctx, photo, size, paper, n) }, saved) }, Modifier.fillMaxWidth(), enabled = !busy) {
-                        Text("حفظ ورقة الطباعة PDF")
-                    }
-                    OutlinedButton({
-                        work({
-                            listOf("sheet" to sheetImage(photo, size, paper, n, 300), "photo" to photo).forEach { (name, b) ->
-                                PdfOps.save(ctx, "${name}_${System.currentTimeMillis()}.jpg", "image/jpeg") { b.compress(Bitmap.CompressFormat.JPEG, 97, it) }
+                }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                    when (tab) {
+                        0 -> {
+                            Chips(PhotoSize.entries, size, { it.title + " سم" }) { size = it }
+                            Adjust("استقامة", angle, -15f..15f, 0f) { angle = it }
+                            Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
+                                Tile(Ic.scan, Jade, "تلقائي") { framing = p.auto; angle = 0f }
+                                Tile(Ic.image, Violet, "تكبير") { framing = framing.copy(h = framing.h / 1.04f) }
+                                Tile(Ic.grid, Violet, "تصغير") { framing = framing.copy(h = framing.h * 1.04f) }
+                                Tile(Ic.back, Coral, "يمين") { framing = framing.copy(cx = framing.cx - framing.h * 0.01f) }
+                                Tile(Ic.next, Coral, "يسار") { framing = framing.copy(cx = framing.cx + framing.h * 0.01f) }
                             }
-                        }) { say("حُفظت الورقة والصورة المفردة في Download/PdfStudio") }
-                    }, Modifier.fillMaxWidth(), enabled = !busy) { Text("حفظ صور JPG عالية الدقة") }
+                        }
+                        1 -> Chips(Back.entries, back, { it.title }) { back = it }
+                        2 -> {
+                            Adjust("الإضاءة", light, -40f..40f, 0f) { light = it }
+                            Adjust("التباين", contrast, 0.8f..1.3f, 1f) { contrast = it }
+                            Adjust("التشبع", sat, 0f..1.6f, 1f) { sat = it }
+                            Adjust("الدفء", warm, -20f..20f, 0f) { warm = it }
+                        }
+                        else -> {
+                            Chips(Paper.entries, paper, { it.title }) { paper = it }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton({ wanted = (n - 1).coerceAtLeast(1) }) { Text("➖") }
+                                Text("$n نسخة من $max")
+                                TextButton({ wanted = n + 1 }) { Text("➕") }
+                            }
+                            val sheet = remember(photo, paper, n) { sheetImage(photo, size, paper, n, 60) }
+                            Image(sheet.asImageBitmap(), null, Modifier.height(220.dp).border(1.dp, MaterialTheme.colorScheme.outline))
+                            Button({ work({ savePdf(ctx, photo, size, paper, n) }, saved) }, Modifier.fillMaxWidth(), enabled = !busy) {
+                                Text("حفظ ورقة الطباعة PDF")
+                            }
+                            OutlinedButton({
+                                work({
+                                    listOf("sheet" to sheetImage(photo, size, paper, n, 300), "photo" to photo).forEach { (name, b) ->
+                                        PdfOps.save(ctx, "${name}_${System.currentTimeMillis()}.jpg", "image/jpeg") { b.compress(Bitmap.CompressFormat.JPEG, 97, it) }
+                                    }
+                                }) { say("حُفظت الصور في Download/PdfStudio") }
+                            }, Modifier.fillMaxWidth(), enabled = !busy) { Text("حفظ صور JPG عالية الدقة") }
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Adjust(name: String, value: Float, range: ClosedFloatingPointRange<Float>, default: Float, set: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.width(72.dp))
+        Slider(value, set, Modifier.weight(1f), valueRange = range)
+        IconButton({ set(default) }) { Icon(Ic.undo, "إعادة") }
     }
 }

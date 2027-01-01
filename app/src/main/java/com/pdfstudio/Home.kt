@@ -43,7 +43,7 @@ private fun library(c: Context): List<Item> = runCatching {
 private fun friendly(n: String): String {
     val names = mapOf("scan" to "مستند ممسوح", "img2pdf" to "صور إلى PDF", "merge" to "ملفات مدمجة", "edited" to "مستند معدّل",
         "photos" to "صور معاملات", "extract" to "صفحات مستخرجة", "delete" to "مستند منقّح", "rotate" to "مستند مُدوّر",
-        "lock" to "مستند محمي", "unlock" to "مستند مفتوح القفل", "mark" to "مستند بعلامة مائية")
+        "signed" to "مستند موقّع", "ocr" to "نص مستخرج", "lock" to "مستند محمي", "unlock" to "مستند مفتوح القفل", "mark" to "مستند بعلامة مائية")
     val auto = Regex("[a-z0-9]+_[0-9_]+\\.pdf").matches(n)
     return (if (auto) names[n.substringBefore('_')] else null) ?: n.removeSuffix(".pdf")
 }
