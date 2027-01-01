@@ -54,9 +54,14 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     val uri = incoming
                     var scanning by remember { mutableStateOf(false) }
-                    if (uri != null) Viewer(uri) { incoming = null }
+                    var editing by remember { mutableStateOf<Uri?>(null) }
+                    var photos by remember { mutableStateOf(false) }
+                    val target = editing
+                    if (target != null) Editor(target, { editing = null }) { editing = null; incoming = it }
+                    else if (uri != null) Viewer(uri, { editing = uri }) { incoming = null }
+                    else if (photos) PhotoScreen({ photos = false }) { incoming = it }
                     else if (scanning) ScanScreen({ scanning = false }) { incoming = it }
-                    else Home({ scanning = true }) { incoming = it }
+                    else Home({ scanning = true }, { editing = it }, { photos = true }) { incoming = it }
                 }
             }
         }
@@ -70,7 +75,7 @@ private fun fileName(c: Context, u: Uri) = runCatching {
 }.getOrDefault("ملف PDF")
 
 @Composable
-fun Home(scan: () -> Unit, open: (Uri) -> Unit) {
+fun Home(scan: () -> Unit, edit: (Uri) -> Unit, photo: () -> Unit, open: (Uri) -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
     val recent = remember { prefs.getString("recent", "")!!.split("\n").filter { it.isNotEmpty() } }
@@ -117,6 +122,8 @@ fun Home(scan: () -> Unit, open: (Uri) -> Unit) {
         }
     }
 
+    val editPicker = rememberLauncherForActivityResult(OpenDocument()) { u -> if (u != null) edit(u) }
+
     Scaffold(snackbarHost = { SnackbarHost(snack) }) { pad ->
         LazyVerticalGrid(
             GridCells.Fixed(2), Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(16.dp),
@@ -142,6 +149,8 @@ fun Home(scan: () -> Unit, open: (Uri) -> Unit) {
                     Text("📷  الماسح الضوئي", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            item { FilledTonalButton({ editPicker.launch(PDF) }, Modifier.fillMaxWidth().height(64.dp)) { Text("✏️ محرر PDF") } }
+            item { FilledTonalButton(photo, Modifier.fillMaxWidth().height(64.dp)) { Text("🪪 صور المعاملات") } }
             items(Tool.entries) { t ->
                 ElevatedCard(onClick = {
                     tool = t
@@ -187,7 +196,7 @@ fun Home(scan: () -> Unit, open: (Uri) -> Unit) {
 }
 
 @Composable
-fun Viewer(uri: Uri, close: () -> Unit) {
+fun Viewer(uri: Uri, edit: () -> Unit, close: () -> Unit) {
     val ctx = LocalContext.current
     val result = remember(uri) { runCatching { PdfDoc(ctx, uri) } }
     val doc = result.getOrNull()
@@ -205,6 +214,7 @@ fun Viewer(uri: Uri, close: () -> Unit) {
             navigationIcon = { TextButton(close) { Text("رجوع") } },
             title = { if (doc != null) Text("${list.firstVisibleItemIndex + 1} / ${doc.count}") },
             actions = {
+                TextButton(edit) { Text("✏️ تعديل") }
                 TextButton({ zoom = if (zoom >= 2f) 1f else zoom + 0.5f }) { Text("🔍${zoom}x") }
                 TextButton({ night = !night }) { Text(if (night) "☀️" else "🌙") }
                 TextButton({
